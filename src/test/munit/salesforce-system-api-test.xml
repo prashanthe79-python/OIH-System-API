@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+      xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+      xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+      xsi:schemaLocation="
+          http://www.mulesoft.org/schema/mule/core
+              https://www.mulesoft.org/schema/mule/core/current/mule.xsd
+          http://www.mulesoft.org/schema/mule/munit
+              https://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+          http://www.mulesoft.org/schema/mule/munit-tools
+              https://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+          http://www.mulesoft.org/schema/mule/salesforce
+              https://www.mulesoft.org/schema/mule/salesforce/current/mule-salesforce.xsd">
+
+    <munit:config name="sf-system-api-test" doc:name="SF System API Test Suite"/>
+
+    <!-- TEST 1: New Lead created + Opportunity created -->
+    <munit:test name="test-post-new-lead-and-opportunity"
+                description="No existing Lead → create Lead + Opportunity → 200 with leadId and opportunityId">
+        <munit:behavior>
+            <munit-tools:mock-when processor="salesforce:query" doc:name="Mock SOQL — Empty">
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[[]]" mediaType="application/java"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+            <munit-tools:mock-when processor="salesforce:create" doc:name="Mock Create Lead">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="type" whereValue="Lead"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[[{id:'00Q5g00000TEST01',success:true}]]" mediaType="application/java"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+            <munit-tools:mock-when processor="salesforce:create" doc:name="Mock Create Opportunity">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="type" whereValue="Opportunity"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[[{id:'0065g00000TEST01',success:true}]]" mediaType="application/java"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+        <munit:execution>
+            <set-variable variableName="correlationId" value="SF-TEST-001"/>
+            <munit-tools:send-event doc:name="Send SF Order Request">
+                <munit-tools:payload value="#[readUrl('classpath://api/examples/sf-order-request.json','application/json')]"
+                                    mediaType="application/json"/>
+            </munit-tools:send-event>
+            <flow-ref name="post:\orders:sf-system-api-config"/>
+        </munit:execution>
+        <munit:validation>
+            <munit-tools:assert-that expression="#[vars.httpStatus]"          is="#[MunitTools::equalTo('200')]"/>
+            <munit-tools:assert-that expression="#[payload.leadId]"           is="#[MunitTools::equalTo('00Q5g00000TEST01')]"/>
+            <munit-tools:assert-that expression="#[payload.opportunityId]"    is="#[MunitTools::equalTo('0065g00000TEST01')]"/>
+            <munit-tools:assert-that expression="#[payload.isExistingLead]"   is="#[MunitTools::equalTo(false)]"/>
+        </munit:validation>
+    </munit:test>
+
+    <!-- TEST 2: Existing Lead reused -->
+    <munit:test name="test-post-existing-lead-reused"
+                description="SOQL returns existing Lead → skip create, still create Opportunity">
+        <munit:behavior>
+            <munit-tools:mock-when processor="salesforce:query" doc:name="Mock SOQL — Existing Lead">
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[[{Id:'00Q5g00000EXIST1',Email:'john@example.com'}]]"
+                                        mediaType="application/java"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+            <munit-tools:mock-when processor="salesforce:create" doc:name="Mock Create Opportunity">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="type" whereValue="Opportunity"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[[{id:'0065g00000TEST02',success:true}]]" mediaType="application/java"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+        <munit:execution>
+            <set-variable variableName="correlationId" value="SF-TEST-002"/>
+            <munit-tools:send-event doc:name="Send SF Order Request">
+                <munit-tools:payload value="#[readUrl('classpath://api/examples/sf-order-request.json','application/json')]"
+                                    mediaType="application/json"/>
+            </munit-tools:send-event>
+            <flow-ref name="post:\orders:sf-system-api-config"/>
+        </munit:execution>
+        <munit:validation>
+            <munit-tools:assert-that expression="#[payload.leadId]"         is="#[MunitTools::equalTo('00Q5g00000EXIST1')]"/>
+            <munit-tools:assert-that expression="#[payload.isExistingLead]" is="#[MunitTools::equalTo(true)]"/>
+        </munit:validation>
+    </munit:test>
+
+    <!-- TEST 3: Salesforce timeout → 503 -->
+    <munit:test name="test-salesforce-timeout"
+                description="salesforce:create throws SALESFORCE:TIMEOUT → 503 response">
+        <munit:behavior>
+            <munit-tools:mock-when processor="salesforce:query" doc:name="Mock SOQL Empty">
+                <munit-tools:then-return><munit-tools:payload value="#[[]]" mediaType="application/java"/></munit-tools:then-return>
+            </munit-tools:mock-when>
+            <munit-tools:mock-when processor="salesforce:create" doc:name="Mock SF Timeout">
+                <munit-tools:then-return><munit-tools:error typeId="SALESFORCE:TIMEOUT"/></munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+        <munit:execution>
+            <set-variable variableName="correlationId" value="SF-TEST-003"/>
+            <munit-tools:send-event doc:name="Send Request (SF timeout)">
+                <munit-tools:payload value="#[readUrl('classpath://api/examples/sf-order-request.json','application/json')]"
+                                    mediaType="application/json"/>
+            </munit-tools:send-event>
+            <flow-ref name="post:\orders:sf-system-api-config"/>
+        </munit:execution>
+        <munit:validation>
+            <munit-tools:assert-that expression="#[vars.httpStatus]" is="#[MunitTools::equalTo('503')]"/>
+            <munit-tools:assert-that expression="#[payload.error]"   is="#[MunitTools::equalTo('SALESFORCE_TIMEOUT')]"/>
+        </munit:validation>
+    </munit:test>
+
+</mule>

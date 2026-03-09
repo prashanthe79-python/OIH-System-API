@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule
+	xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit"
+	xmlns:api-gateway="http://www.mulesoft.org/schema/mule/api-gateway"
+	xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd 
+          http://www.mulesoft.org/schema/mule/core
+              https://www.mulesoft.org/schema/mule/core/current/mule.xsd
+          
+          
+              
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/salesforce http://www.mulesoft.org/schema/mule/salesforce/current/mule-salesforce.xsd
+http://www.mulesoft.org/schema/mule/api-gateway http://www.mulesoft.org/schema/mule/api-gateway/current/mule-api-gateway.xsd">
+
+	<global-property name="mule.env" value="dev"
+		doc:name="Default Env" />
+	<configuration-properties
+		file="properties/${mule.env}.yaml" doc:name="Environment Properties" />
+
+	<!-- HTTP Listener — port 8081 -->
+	<http:listener-config
+		name="oih-orders-sf-sys-api-httpListenerConfig">
+		<http:listener-connection host="0.0.0.0"
+			port="${http.port}" />
+	</http:listener-config>
+	<apikit:config name="oih-orders-sf-sys-api-config"
+		api="oih-orders-sf-sys-api.raml"
+		outboundHeadersMapName="outboundHeaders"
+		httpStatusVarName="httpStatus" />
+
+	<!-- Salesforce connector config For DEV environment: Uses externalized 
+		properties from dev.yaml For other environments (SIT/UAT/PROD): Uses hardcoded 
+		values for simplicity DEV properties are externalized for local development 
+		convenience. Production environments can use secure properties via Runtime 
+		Manager. -->
+	<salesforce:sfdc-config name="salesforce-config"
+		doc:name="Salesforce Config">
+		<salesforce:jwt-connection
+			consumerKey="${sf.consumerKey}" storePassword="${sf.storePassword}" principal="${sf.principal}" keyStore="${sf.keyStore}"/>
+	</salesforce:sfdc-config>
+
+	<!-- REST Countries API requester (merged from oih-country-system-api) Free 
+		public API — no credentials required. Always called over HTTPS, even locally. -->
+	<http:request-config
+		name="restcountries-requester-config"
+		doc:name="REST Countries API Requester Config"
+		basePath="${restcountries.basePath}">
+		<http:request-connection
+			host="${restcountries.host}" port="${restcountries.port}"
+			protocol="${restcountries.protocol}" />
+	</http:request-config>
+	<api-gateway:autodiscovery
+		apiId="${system.api.autodiscoveryId}" ignoreBasePath="true"
+		doc:name="API Autodiscovery"
+		doc:id="5b7f6648-24e4-4058-8e54-ea60d484be36"
+		flowRef="oih-orders-sf-sys-api-main" />
+
+</mule>

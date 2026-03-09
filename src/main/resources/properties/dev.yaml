@@ -1,0 +1,57 @@
+# ---------------------------------------------------------------
+# OIH Orders Process API — DEV / LOCAL Environment Properties
+#
+# Process API that orchestrates calls to the Salesforce System API.
+#
+# Local port layout (no conflicts):
+#   8081 — oih-experience-api
+#   8082 — oih-process-api (this app)
+#   8083 — oih-salesforce-system-api (System API with Salesforce + Country)
+#
+# ---------------------------------------------------------------
+http:
+  port: ""
+
+# System API Configuration
+system:
+  api:
+    host: "localhost"
+    port: "8081"
+    protocol: "HTTP"
+    basePath: "/system/v1"
+    autodiscoveryId: "20777560"
+
+sf:
+  # JWT Connection Configuration
+  # NOTE: For local development, place actual values here or override via runtime properties
+  consumerKey: "3MVG9HtWXcDGV.nG6iTqbhQMZVZ3gT707nbznOa8nT71aTrGhYhkIe8V1CA71bA8v0tNk4S8HfTWQ4N9nO3Wr"
+  keyStore: "tls-config/salesforce.jks"  # Local path for development
+  storePassword: "MuleSoft"
+  principal: "prashanthe79.ca5f16ebc484@agentforce.com"
+  
+  # Legacy Basic Auth (for backward compatibility if needed)
+  username: "${secure::sf.username}"
+  password: "${secure::sf.password}"
+  token: "${secure::sf.token}"
+  
+  # Business Configuration
+  lead:
+    source: "Web Order"
+    status: "Open - Not Contacted"
+  opportunity:
+    stage: "Prospecting"
+    closeDateOffsetDays: "30"
+  retry:
+    maxRetries: "3"
+    millisBetweenRetries: "2000"
+
+restcountries:
+  host: "restcountries.com"
+  port: "8082"
+  protocol: "HTTPS"
+  basePath: "/v3.1"
+
+api:
+  name: "OIH Salesforce System API"
+  version: "v1"
+  env: "LOCAL"

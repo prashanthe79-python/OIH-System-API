@@ -1,0 +1,44 @@
+#%RAML 1.0 DataType
+description: Salesforce Lead record returned by GET /orders/{leadId}.
+type: object
+
+properties:
+  Id:
+    type: string
+    required: true
+
+  FirstName:
+    type: string
+    required: true
+
+  LastName:
+    type: string
+    required: true
+
+  Email:
+    type: string
+    required: true
+
+  Company:
+    type: string
+    required: true
+
+  Phone:
+    type: string
+    required: false
+
+  LeadSource:
+    type: string
+    required: true
+
+  Status:
+    type: string
+    required: true
+
+  Description:
+    type: string
+    required: false
+
+  CreatedDate:
+    type: datetime
+    required: false

@@ -1,0 +1,26 @@
+# OIH Salesforce System API — UAT
+# Combined with Country enrichment (merged from oih-country-system-api).
+http:
+  port: "8081"
+
+sf:
+  lead:
+    source: "Web Order"
+    status: "Open - Not Contacted"
+  opportunity:
+    stage: "Prospecting"
+    closeDateOffsetDays: "30"
+  retry:
+    maxRetries: "3"
+    millisBetweenRetries: "3000"
+
+restcountries:
+  host: "restcountries.com"
+  port: "8081"
+  protocol: "HTTP"
+  basePath: "/v3.1"
+
+api:
+  name: "OIH Salesforce System API"
+  version: "v1"
+  env: "UAT"

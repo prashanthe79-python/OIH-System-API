@@ -1,0 +1,24 @@
+#%RAML 1.0 DataType
+description: Line item passed to the Salesforce System API.
+type: object
+
+properties:
+  sku:
+    type: string
+    required: true
+    description: Unique product SKU identifier
+
+  name:
+    type: string
+    required: true
+    description: Product name
+
+  quantity:
+    type: integer
+    required: true
+    description: Number of units ordered
+
+  unitPrice:
+    type: number
+    required: true
+    description: Price per unit of the product

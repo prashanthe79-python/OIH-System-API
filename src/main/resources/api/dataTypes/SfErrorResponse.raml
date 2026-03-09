@@ -1,0 +1,29 @@
+#%RAML 1.0 DataType
+description: Structured error response for the Salesforce System API layer.
+type: object
+
+properties:
+  status:
+    type: integer
+    required: true
+    description: HTTP status code
+
+  error:
+    type: string
+    required: true
+    description: Short error name
+
+  message:
+    type: string
+    required: true
+    description: Detailed error message
+
+  correlationId:
+    type: string
+    required: true
+    description: Unique request identifier for tracing
+
+  timestamp:
+    type: datetime
+    required: true
+    description: Time when the error occurred

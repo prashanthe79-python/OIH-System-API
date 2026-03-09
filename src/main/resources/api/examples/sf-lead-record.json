@@ -1,0 +1,6 @@
+{
+  "Id": "00Q5g00000AbCdEAA0", "FirstName": "John", "LastName": "Smith",
+  "Email": "john.smith@example.com", "Company": "Acme Corporation",
+  "LeadSource": "Web Order", "Status": "Open - Not Contacted",
+  "Description": "Order ID: ORD-2026-00123 | Items: 2 | Total: 3500.0 | Country: US"
+}

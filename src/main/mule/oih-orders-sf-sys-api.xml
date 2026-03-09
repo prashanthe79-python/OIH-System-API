@@ -1,0 +1,421 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd 
+http://www.mulesoft.org/schema/mule/salesforce http://www.mulesoft.org/schema/mule/salesforce/current/mule-salesforce.xsd">
+	<flow name="oih-orders-sf-sys-api-main">
+		<http:listener
+			config-ref="oih-orders-sf-sys-api-httpListenerConfig" path="/system/v1/*">
+			<http:response
+				statusCode="#[vars.httpStatus default 200]">
+				<http:headers><![CDATA[#[vars.outboundHeaders default {}]]]></http:headers>
+			</http:response>
+			<http:error-response
+				statusCode="#[vars.httpStatus default 500]">
+				<http:body><![CDATA[#[payload]]]></http:body>
+				<http:headers><![CDATA[#[vars.outboundHeaders default {}]]]></http:headers>
+			</http:error-response>
+		</http:listener>
+		<flow-ref doc:name="call-common-fields" doc:id="662cf5d7-2c98-425a-bdd9-1854f87c9e96" name="global-commonSub_Flow"/>
+		<apikit:router config-ref="oih-orders-sf-sys-api-config" />
+		<error-handler>
+			<on-error-propagate type="APIKIT:BAD_REQUEST">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Bad request"}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">400
+						</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate type="APIKIT:NOT_FOUND">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Resource not found"}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">404
+						</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate
+				type="APIKIT:METHOD_NOT_ALLOWED">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Method not allowed"}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">405
+						</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate type="APIKIT:NOT_ACCEPTABLE">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Not acceptable"}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">406
+						</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate
+				type="APIKIT:UNSUPPORTED_MEDIA_TYPE">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Unsupported media type"}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">415
+						</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate type="APIKIT:NOT_IMPLEMENTED">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Not Implemented"}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">501
+						</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+	<flow
+		name="put:\salesforce\orders\(leadId):application\json:oih-orders-sf-sys-api-config">
+		<set-variable variableName="leadId" value="#[attributes.uriParams.leadId]" doc:name="Extract Lead ID" />
+        <set-variable variableName="orderPayload" value="#[payload]" doc:name="Store Order Payload" />
+        <logger level="INFO" message="#['[SF-SYS-API] PUT Lead | LeadId=' ++ vars.leadId ++ ' | CorrelationId=' ++ vars.correlationId]" doc:name="Log PUT Start" />
+		<try doc:name="SOQL Idempotency Check — try/catch" doc:id="c5c7648d-d674-462a-897c-24dea0aefcef">
+			<salesforce:query doc:name="SOQL — Check Existing Lead" doc:id="a1dc065d-3e38-41ac-9d35-f52b22600ed0" config-ref="salesforce-config">
+				<salesforce:salesforce-query><![CDATA[SELECT Id, Email, FirstName, LastName
+                    FROM Lead
+                    WHERE Id = ':Id'
+                    LIMIT 1]]></salesforce:salesforce-query>
+				<salesforce:parameters><![CDATA[#[output application/java
+---
+{
+	"Id": vars.leadId
+}]]]></salesforce:parameters>
+			</salesforce:query>
+		</try>
+		<set-variable value="#[if (vars.soqlTimedOut default false) [] else payload]" doc:name="Store SOQL Result" doc:id="c6701639-4c90-4900-8864-3f4a7d109e5e" variableName="existingLeads" />
+		<choice doc:name="Lead exists?" doc:id="5b218c6e-1fc3-4e73-8c38-8e28978d6149">
+			<when expression="#[isEmpty(vars.existingLeads)]">
+				<ee:transform doc:name="Transform Message" doc:id="55d0150e-8f1a-48f9-b4e0-72e36d1f90ff" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	success: false,
+	message: "No Lead Present to update",
+	correlationId: vars.correlationId,
+	timestamp: now() as String
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</when>
+			<otherwise>
+				<try doc:name="Update Lead — try/catch around until-successful">
+            <until-successful maxRetries="${sf.retry.maxRetries}" millisBetweenRetries="${sf.retry.millisBetweenRetries}" doc:name="Update Lead (with configurable retries)">
+                <ee:transform doc:name="Build Lead Update Records">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+[{
+    Id: vars.leadId,
+    FirstName: vars.orderPayload.firstName,
+    LastName: vars.orderPayload.lastName,
+    Email: vars.orderPayload.email,
+    Company: vars.orderPayload.company default "Unknown",
+    Phone: vars.orderPayload.phone,
+    Description:
+        "Updated Order ID: " ++ (vars.orderPayload.orderId as String) ++
+        " | Total: \$" ++ (vars.orderPayload.totalAmount as String) ++
+        " | Updated: " ++ (now() as String)
+}]]]></ee:set-payload>
+                    </ee:message>
+                </ee:transform>
+                <salesforce:update config-ref="salesforce-config" type="Lead" doc:name="Update Salesforce Lead">
+                    <salesforce:records>#[payload]</salesforce:records>
+                </salesforce:update>
+            </until-successful>
+			<choice doc:name="Update successful?">
+            <when expression="#[payload.items[0].payload.success]">
+                <logger level="INFO" message="#['[SF-SYS-API] Lead updated successfully | LeadId=' ++ vars.leadId default '' ++ ' | CorrelationId=' ++ vars.correlationId]" doc:name="Log Lead Update Success" />
+                <ee:transform doc:name="Build Lead Update Response">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	success: true,
+	message: "Lead updated successfully",
+	leadId: vars.leadId,
+	correlationId: vars.correlationId,
+	timestamp: now() as String
+}]]></ee:set-payload>
+                    </ee:message>
+                    <ee:variables>
+                        <ee:set-variable variableName="httpStatus"><![CDATA[#["200"]]]></ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </when>
+			<otherwise>
+                <logger level="ERROR" message="#['[SF-SYS-API] Lead update failed | LeadId=' ++ vars.leadId default '' ++ ' | Error: ' ++ payload[0].errors[0].message default '' ++ ' | CorrelationId=' ++ vars.correlationId]" doc:name="Log Lead Update Failed" />
+            </otherwise>
+        </choice>
+					<error-handler ref="sf-system-global-error-handler" />
+        </try>
+			</otherwise>
+		</choice>
+		<error-handler ref="sf-system-global-error-handler" />
+		</flow>
+	<flow
+		name="delete:\salesforce\orders\(leadId):oih-orders-sf-sys-api-config">
+		<set-variable variableName="leadId" value="#[attributes.uriParams.leadId]" doc:name="Extract Lead ID" />
+        <logger level="INFO" message="#['[SF-SYS-API] DELETE Lead | LeadId=' ++ vars.leadId ++ ' | CorrelationId=' ++ vars.correlationId]" doc:name="Log DELETE Start" />
+        
+        <try doc:name="Delete Lead — try/catch around until-successful">
+            <until-successful maxRetries="${sf.retry.maxRetries}" millisBetweenRetries="${sf.retry.millisBetweenRetries}" doc:name="Delete Lead (with configurable retries)">
+                <salesforce:delete config-ref="salesforce-config" doc:name="Delete Salesforce Lead">
+                    <salesforce:ids><![CDATA[#[%dw 2.0
+output application/java
+---
+[vars.leadId]]]]></salesforce:ids>
+                </salesforce:delete>
+            </until-successful>
+			<error-handler ref="sf-system-global-error-handler" />
+        </try>
+        
+        <choice doc:name="Delete successful?">
+            <when expression="#[payload.items[0].payload.success]">
+                <logger level="INFO" message="#['[SF-SYS-API] Lead deleted successfully | LeadId=' ++ vars.leadId default '' ++ ' | CorrelationId=' ++ vars.correlationId]" doc:name="Log Lead Delete Success" />
+                <ee:transform doc:name="Build Lead Delete Response">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	success: true,
+	message: "Lead deleted successfully",
+	leadId: vars.leadId,
+	correlationId: vars.correlationId,
+	timestamp: now() as String
+}]]></ee:set-payload>
+                    </ee:message>
+                    <ee:variables>
+                        <ee:set-variable variableName="httpStatus"><![CDATA[#["200"]]]></ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </when>
+            <otherwise>
+                <logger level="ERROR" message="#['[SF-SYS-API] Lead delete failed | LeadId=' ++ vars.leadId default &quot;&quot; ++ ' | Error: ' ++ payload[0].errors[0].message default &quot;&quot; ++ ' | CorrelationId=' ++ vars.correlationId]" doc:name="Log Lead Delete Failed" />
+            </otherwise>
+        </choice>
+        <error-handler ref="sf-system-global-error-handler" />
+        </flow>
+	<flow
+		name="get:\salesforce\orders\(leadId):oih-orders-sf-sys-api-config">
+		<set-variable variableName="leadId"
+			value="#[attributes.uriParams.leadId]" doc:name="Extract Lead ID" />
+		<logger level="INFO"
+			message="#['[SF-SYS-API] GET Lead | LeadId=' ++ vars.leadId default '' ++ ' | CorrelationId=' ++ vars.correlationId]"
+			doc:name="Log GET Start" />
+		<!-- Wrap SOQL query in <try> for auth + timeout handling -->
+		<try doc:name="GET SOQL — try/catch">
+			<salesforce:query config-ref="salesforce-config"
+				doc:name="SOQL — Get Lead by ID">
+				<salesforce:salesforce-query><![CDATA[SELECT Id, FirstName, LastName, Email, Company, Phone,
+                           Description, LeadSource, Status, CreatedDate
+                    FROM Lead
+                    WHERE Id = ':leadId'
+                    LIMIT 1]]></salesforce:salesforce-query>
+				<salesforce:parameters><![CDATA[#[output application/java --- { "leadId": vars.leadId }]]]></salesforce:parameters>
+			</salesforce:query>
+			<error-handler ref="sf-system-global-error-handler" />
+		</try>
+		<!-- Route on whether Lead was found -->
+		<choice doc:name="Lead found?">
+			<when expression="#[!isEmpty(payload)]">
+				<set-variable variableName="leadRecord"
+					value="#[payload[0]]" doc:name="Store Lead Record" />
+				<ee:transform doc:name="Transform Message"
+					doc:id="cd2886e2-0dc4-46b6-b808-048a23a36037">
+					<ee:message>
+						<ee:set-payload>#[vars.leadRecord]</ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<ee:transform doc:name="Map SF Query Response">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	Id: payload.Id,
+	FirstName: payload.FirstName default "",
+	LastName: payload.LastName default "",
+	Email: payload.Email default "",
+	Company: payload.Company default "",
+	Phone: payload.Phone default "",
+	LeadSource: payload.LeadSource default "Web Order",
+	Status: payload.Status default "Unknown",
+	Description: payload.Description default "",
+	CreatedDate: payload.CreatedDate default ""
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<logger level="INFO"
+					message="#['[SF-SYS-API] Lead found | LeadId=' ++ vars.leadId default '' ++ ' | CorrelationId=' ++ vars.correlationId]"
+					doc:name="Log Lead Found" />
+			</when>
+			<otherwise>
+				<logger level="INFO"
+					message="#['[SF-SYS-API] Lead not found | LeadId=' ++ vars.leadId ++ ' | CorrelationId=' ++ vars.correlationId]"
+					doc:name="Log Lead Not Found" />
+			</otherwise>
+		</choice>
+		<error-handler ref="sf-system-global-error-handler" />
+	</flow>
+	<flow
+		name="post:\salesforce\orders:application\json:oih-orders-sf-sys-api-config">
+		 <set-variable variableName="orderPayload" value="#[payload]" doc:name="Store Order Payload" />
+        <set-variable variableName="sfLeadSource" value="${sf.lead.source}" doc:name="SF Lead Source" />
+        <set-variable variableName="sfLeadStatus" value="${sf.lead.status}" doc:name="SF Lead Status" />
+        <set-variable variableName="sfOpportunityStage" value="${sf.opportunity.stage}" doc:name="SF Opp Stage" />
+        <set-variable variableName="sfOpportunityCloseDate" value="#[(now() + ('P' ++ '${sf.opportunity.closeDateOffsetDays}' ++ 'D') as Period) as Date {format: 'yyyy-MM-dd'} as String]" doc:name="SF Opp Close Date" />
+      
+        <try doc:name="SOQL Idempotency Check — try/catch">
+            <salesforce:query config-ref="salesforce-config" doc:name="SOQL — Check Existing Lead">
+                <salesforce:salesforce-query><![CDATA[SELECT Id, Email, FirstName, LastName
+                    FROM Lead
+                    WHERE Email = ':email'
+                    LIMIT 1]]></salesforce:salesforce-query>
+                <salesforce:parameters><![CDATA[#[output application/java
+---
+{
+	"email": vars.orderPayload.email
+}]]]></salesforce:parameters>
+            </salesforce:query>
+			<error-handler ref="sf-system-global-error-handler" />
+        </try>
+        <set-variable variableName="existingLeads" value="#[if (vars.soqlTimedOut default false) [] else payload]" doc:name="Store SOQL Result" />
+        
+        <choice doc:name="Lead exists?">
+            <when expression="#[!isEmpty(vars.existingLeads)]">
+                <set-variable variableName="leadId" value="#[vars.existingLeads[0].Id]" doc:name="Reuse Existing Lead ID" />
+                <set-variable variableName="isExistingLead" value="#[true]" doc:name="Flag: existing" />
+                <logger level="INFO" message="#['[SF-SYS-API] Existing Lead reused | LeadId=' ++ vars.leadId default &quot;&quot; ++ ' | CorrelationId=' ++ vars.correlationId]" doc:name="Log Lead Reused" />
+            </when>
+            <otherwise>
+                <try doc:name="Create Lead — try/catch around until-successful">
+                    <until-successful maxRetries="${sf.retry.maxRetries}" millisBetweenRetries="${sf.retry.millisBetweenRetries}" doc:name="Create Lead (with configurable retries)">
+                        <ee:transform doc:name="Build Lead Record">
+                            <ee:message>
+                                <ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+[{
+	"FirstName": vars.orderPayload.firstName,
+	"LastName": vars.orderPayload.lastName,
+	"Email": vars.orderPayload.email,
+	"Company": vars.orderPayload.company,
+	"Phone": vars.orderPayload.phone default "",
+	"LeadSource": vars.sfLeadSource,
+	"Status": vars.sfLeadStatus,
+	"Description": "Order ID: " ++ vars.orderPayload.orderId ++ " | Items: " ++ (sizeOf(vars.orderPayload.items) as String) ++ " | Total: " ++ (vars.orderPayload.totalAmount as String) ++ " | Country: " ++ vars.orderPayload.countryCode ++ " | Risk: " ++ (vars.orderPayload.riskScore default 0 as String)
+}]]]></ee:set-payload>
+                            </ee:message>
+                        </ee:transform>
+                        <salesforce:create config-ref="salesforce-config" type="Lead" doc:name="Create Salesforce Lead">
+                            <salesforce:records>#[payload]</salesforce:records>
+                        </salesforce:create>
+                    </until-successful>
+					<error-handler ref="sf-system-global-error-handler" />
+                </try>
+                <set-variable variableName="leadId" value="#[payload.items[0].payload.id default '']" doc:name="Store New Lead ID" />
+                <set-variable variableName="isExistingLead" value="#[false]" doc:name="Flag: new" />
+                <logger level="INFO" message="#['[SF-SYS-API] New Lead created | LeadId=' ++ vars.leadId default &quot;&quot; ++ ' | CorrelationId=' ++ vars.correlationId]" doc:name="Log New Lead Created" />
+            </otherwise>
+        </choice>
+        
+        <try doc:name="Create Opportunity — try/catch around until-successful">
+            <until-successful maxRetries="${sf.retry.maxRetries}" millisBetweenRetries="${sf.retry.millisBetweenRetries}" doc:name="Create Opportunity (with configurable retries)">
+                <ee:transform doc:name="Build Opportunity Record">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+[{
+	"Name": "Order-" ++ vars.orderPayload.orderId default '',
+	"StageName": vars.sfOpportunityStage,
+	"CloseDate": vars.sfOpportunityCloseDate as Date,
+	"Amount": vars.orderPayload.totalAmount,
+	"LeadSource": vars.sfLeadSource,
+	"Description": "Customer: " ++ vars.orderPayload.firstName default "" ++ " " ++ vars.orderPayload.lastName default "" ++ " | Country: " ++ vars.orderPayload.countryCode default "" ++ " | OrderId: " ++ vars.orderPayload.orderId default ""
+}]]]></ee:set-payload>
+                    </ee:message>
+                </ee:transform>
+                <salesforce:create config-ref="salesforce-config" type="Opportunity" doc:name="Create Salesforce Opportunity">
+                    <salesforce:records>#[payload]</salesforce:records>
+                </salesforce:create>
+            </until-successful>
+			<error-handler ref="sf-system-global-error-handler" />
+        </try>
+        <set-variable variableName="opportunityId" value="#[payload.items[0].payload.id]" doc:name="Store Opportunity ID" />
+        <logger level="INFO" message="#['[SF-SYS-API] Opportunity created | OppId=' ++ vars.opportunityId ++ ' | LeadId=' ++ vars.leadId ++ ' | CorrelationId=' ++ vars.correlationId]" doc:name="Log Opportunity Created" />
+        
+        <ee:transform doc:name="Build SF Create Success Response">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	success: true,
+	message: "Order processed successfully",
+	leadId: vars.leadId,
+	opportunityId: vars.opportunityId,
+	isExistingLead: vars.isExistingLead,
+	correlationId: vars.correlationId,
+	timestamp: now() as String
+}]]></ee:set-payload>
+            </ee:message>
+            <ee:variables>
+                <ee:set-variable variableName="httpStatus"><![CDATA[#["200"]]]></ee:set-variable>
+            </ee:variables>
+        </ee:transform>
+        <error-handler ref="sf-system-global-error-handler" />
+    </flow>
+</mule>

@@ -1,0 +1,436 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xsi:schemaLocation="
+          http://www.mulesoft.org/schema/mule/core
+              https://www.mulesoft.org/schema/mule/core/current/mule.xsd
+          http://www.mulesoft.org/schema/mule/ee/core
+              https://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+    <!--
+    ================================================================
+    SALESFORCE SYSTEM API — GLOBAL ERROR HANDLER
+
+    Cooperative design with <try> blocks in salesforce-system-api.xml:
+    • Each <try> on-error-propagate pre-sets vars.httpStatus,
+      vars.errorCode, vars.errorMessage before rethrowing.
+    • This handler honours those pre-set values using `default`.
+
+    Error type hierarchy:
+      SALESFORCE:INVALID_SESSION → 502  Auth failure (check credentials)
+      SALESFORCE:RETRY_EXHAUSTED → 503  All retries failed
+      SALESFORCE:TIMEOUT         → 503  SF did not respond
+      SALESFORCE:*               → 502  Other SF errors
+      HTTP:NOT_FOUND             → 404  Lead not found (from raise-error)
+      APIKIT:BAD_REQUEST         → 400  RAML schema violation
+      MULE:RETRY_EXHAUSTED       → 503  until-successful exhausted
+      ANY                        → uses pre-set vars or 500
+    ================================================================
+    -->
+    <error-handler name="sf-system-global-error-handler">
+
+     
+        <!-- ============================================================
+             SALESFORCE:RETRY_EXHAUSTED — all retries failed.
+             Pre-set vars from <try> on-error-propagate around
+             until-successful → 503.
+        ============================================================ -->
+        <on-error-continue type="SALESFORCE:RETRY_EXHAUSTED"
+                           logException="true"
+                           doc:name="503 — Salesforce Retry Exhausted">
+            <set-variable variableName="httpStatus"
+                          value="#[vars.httpStatus default '503']"/>
+            <set-variable variableName="errorCode"
+                          value="#[vars.errorCode default 'SALESFORCE_RETRY_EXHAUSTED']"/>
+            <set-variable variableName="errorMessage"
+                          value="#[vars.errorMessage default 'Salesforce is temporarily unavailable after maximum retries.']"/>
+            <ee:transform doc:name="Build 503 Retry Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	error: {
+		code: vars.errorCode,
+		message: vars.errorMessage,
+		timestamp: now() as String,
+		correlationId: vars.correlationId default null
+	}
+}]]></ee:set-payload>
+                </ee:message>
+            </ee:transform>
+            <logger level="ERROR"
+                    message="#['[SF-SYS-API][ERROR] 503 RETRY_EXHAUSTED | CorrelationId=' ++ (vars.correlationId default 'N/A')]"
+                    doc:name="Log Retry Exhausted"/>
+        </on-error-continue>
+
+        <!-- ============================================================
+             SALESFORCE:TIMEOUT — SF did not respond in time.
+        ============================================================ -->
+        <on-error-continue type="SALESFORCE:TIMEOUT"
+                           logException="true"
+                           doc:name="503 — Salesforce Timeout">
+            <set-variable variableName="httpStatus"
+                          value="#[vars.httpStatus default '503']"/>
+            <set-variable variableName="errorCode"
+                          value="#[vars.errorCode default 'SALESFORCE_TIMEOUT']"/>
+            <set-variable variableName="errorMessage"
+                          value="#[vars.errorMessage default 'Salesforce did not respond in time. Please retry.']"/>
+            <ee:transform doc:name="Build 503 Timeout Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	error: {
+		code: vars.errorCode,
+		message: vars.errorMessage,
+		timestamp: now() as String,
+		correlationId: vars.correlationId default null
+	}
+}]]></ee:set-payload>
+                </ee:message>
+            </ee:transform>
+            <logger level="ERROR"
+                    message="#['[SF-SYS-API][ERROR] 503 SALESFORCE_TIMEOUT | CorrelationId=' ++ (vars.correlationId default 'N/A')]"
+                    doc:name="Log SF Timeout"/>
+        </on-error-continue>
+
+        <!-- ============================================================
+             MULE:RETRY_EXHAUSTED — until-successful exhausted its retries.
+             Pre-set vars from <try> on-error-propagate → 503.
+        ============================================================ -->
+        <on-error-continue type="MULE:RETRY_EXHAUSTED"
+                           logException="true"
+                           doc:name="503 — until-successful Retry Exhausted">
+            <set-variable variableName="httpStatus"
+                          value="#[vars.httpStatus default '503']"/>
+            <set-variable variableName="errorCode"
+                          value="#[vars.errorCode default 'SALESFORCE_RETRY_EXHAUSTED']"/>
+            <set-variable variableName="errorMessage"
+                          value="#[vars.errorMessage default 'Salesforce operation failed after all configured retries.']"/>
+            <ee:transform doc:name="Build 503 Mule Retry Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	error: {
+		code: vars.errorCode,
+		message: vars.errorMessage,
+		timestamp: now() as String,
+		correlationId: vars.correlationId default null
+	}
+}]]></ee:set-payload>
+                </ee:message>
+            </ee:transform>
+            <logger level="ERROR"
+                    message="#['[SF-SYS-API][ERROR] 503 MULE_RETRY_EXHAUSTED | CorrelationId=' ++ (vars.correlationId default 'N/A')]"
+                    doc:name="Log Mule Retry Exhausted"/>
+        </on-error-continue>
+
+        <!-- ============================================================
+             SALESFORCE:* — Any other Salesforce error.
+             Pre-set vars from specific <try> handlers where available.
+        ============================================================ -->
+        <on-error-continue type="SALESFORCE:*"
+                           logException="true"
+                           doc:name="502 — Salesforce Error">
+            <set-variable variableName="httpStatus"
+                          value="#[vars.httpStatus default '502']"/>
+            <set-variable variableName="errorCode"
+                          value="#[vars.errorCode default 'SALESFORCE_ERROR']"/>
+            <set-variable variableName="errorMessage"
+                          value="#[vars.description default ('Salesforce error: ' ++ error.description)]"/>
+            <ee:transform doc:name="Build 502 SF Error Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	error: {
+		code: vars.errorCode,
+		message: vars.errorMessage,
+		timestamp: now() as String,
+		correlationId: vars.correlationId default null
+	}
+}]]></ee:set-payload>
+                </ee:message>
+            </ee:transform>
+            <logger level="ERROR"
+                    message="#['[SF-SYS-API][ERROR] 502 SALESFORCE_ERROR | ErrorType=' ++ error.errorType.identifier ++ ' | CorrelationId=' ++ (vars.correlationId default 'N/A')]"
+                    doc:name="Log SF Error"/>
+        </on-error-continue>
+
+        <!-- ============================================================
+             HTTP:NOT_FOUND — Raised by <raise-error> when Lead not found.
+        ============================================================ -->
+        <on-error-continue type="HTTP:NOT_FOUND"
+                           logException="false"
+                           doc:name="404 — Lead Not Found">
+            <set-variable variableName="httpStatus"   value="404"/>
+            <set-variable variableName="errorCode"    value="NOT_FOUND"/>
+            <set-variable variableName="errorMessage" value="#[error.description default ('Lead not found: ' ++ (vars.leadId default 'unknown'))]"/>
+            <ee:transform doc:name="Build 404 Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	error: {
+		code: vars.errorCode,
+		message: vars.errorMessage,
+		timestamp: now() as String,
+		correlationId: vars.correlationId default null
+	}
+}]]></ee:set-payload>
+                </ee:message>
+            </ee:transform>
+            <logger level="INFO"
+                    message="#['[SF-SYS-API][ERROR] 404 NOT_FOUND | LeadId=' ++ (vars.leadId default 'N/A') ++ ' | CorrelationId=' ++ (vars.correlationId default 'N/A')]"
+                    doc:name="Log Not Found"/>
+        </on-error-continue>
+
+        <!-- ============================================================
+             APIKIT:BAD_REQUEST — RAML schema violation on inbound request.
+        ============================================================ -->
+        <on-error-continue type="APIKIT:BAD_REQUEST"
+                           logException="false"
+                           doc:name="400 — RAML Bad Request">
+            <set-variable variableName="httpStatus"   value="400"/>
+            <set-variable variableName="errorCode"    value="BAD_REQUEST"/>
+            <set-variable variableName="errorMessage" value="#[error.description]"/>
+            <ee:transform doc:name="Build 400 Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	error: {
+		code: vars.errorCode,
+		message: vars.errorMessage,
+		timestamp: now() as String,
+		correlationId: vars.correlationId default null
+	}
+}]]></ee:set-payload>
+                </ee:message>
+            </ee:transform>
+            <logger level="WARN"
+                    message="#['[SF-SYS-API][ERROR] 400 BAD_REQUEST | ' ++ error.description ++ ' | CorrelationId=' ++ (vars.correlationId default 'N/A')]"
+                    doc:name="Log Bad Request"/>
+        </on-error-continue>
+
+        <!-- ============================================================
+             ANY — Catch-all. Checks pre-set vars first.
+        ============================================================ -->
+        <on-error-continue type="ANY"
+                           logException="true"
+                           doc:name="500/502 — Unexpected Error">
+            <set-variable variableName="httpStatus"
+                          value="#[vars.httpStatus default '500']"/>
+            <set-variable variableName="errorCode"
+                          value="#[vars.errorCode default 'INTERNAL_SERVER_ERROR']"/>
+            <set-variable variableName="errorMessage"
+                          value="#[vars.errorMessage default 'Unexpected error in Salesforce System API.']"/>
+            <ee:transform doc:name="Build 500 Unexpected Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	error: {
+		code: vars.errorCode,
+		message: vars.errorMessage,
+		timestamp: now() as String,
+		correlationId: vars.correlationId default null
+	}
+}]]></ee:set-payload>
+                </ee:message>
+            </ee:transform>
+            <logger level="ERROR"
+                    message="#['[SF-SYS-API][ERROR] ' ++ (vars.httpStatus default '500') ++ ' | ErrorType=' ++ error.errorType.identifier ++ ' | ' ++ error.description ++ ' | CorrelationId=' ++ (vars.correlationId default 'N/A')]"
+                    doc:name="Log Unexpected Error"/>
+        </on-error-continue>
+
+    </error-handler>
+
+    <!-- ================================================================
+         COUNTRY ENRICHMENT — GLOBAL ERROR HANDLER
+         (merged from oih-country-system-api)
+
+         Cooperative design with <try> blocks in country-system-api.xml:
+         • Each <try> on-error-propagate pre-sets vars.httpStatus,
+           vars.errorCode, vars.errorMessage before re-throwing.
+
+         Error priority:
+           HTTP:NOT_FOUND        → 404  Unknown ISO country code
+           HTTP:CONNECTIVITY     → 503  Cannot reach restcountries.com
+           HTTP:SERVICE_UNAVAIL  → 503  restcountries.com down
+           HTTP:TIMEOUT          → 503  Response timeout
+           MULE:EXPRESSION       → 500  Response parsing / DataWeave error
+           APIKIT:BAD_REQUEST    → 400  RAML schema violation
+           ANY                   → uses pre-set vars or 500
+    ================================================================ -->
+    <error-handler name="country-system-global-error-handler">
+
+        <on-error-continue type="HTTP:NOT_FOUND"
+                           logException="false"
+                           doc:name="404 — Unknown Country Code">
+            <set-variable variableName="httpStatus"   value="#[vars.httpStatus default '404']"/>
+            <set-variable variableName="errorCode"    value="#[vars.errorCode default 'COUNTRY_NOT_FOUND']"/>
+            <set-variable variableName="errorMessage" value="#[vars.errorMessage default ('Country code not recognised: ' ++ (vars.countryCode default '?'))]"/>
+            <ee:transform doc:name="Build 404 Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	error: {
+		code: vars.errorCode,
+		message: vars.errorMessage,
+		timestamp: now() as String,
+		correlationId: vars.correlationId default null
+	}
+}]]></ee:set-payload>
+                </ee:message>
+            </ee:transform>
+            <logger level="WARN"
+                    message="#['[CTY-SYS-API][ERROR] 404 COUNTRY_NOT_FOUND | code=' ++ (vars.countryCode default '?') ++ ' | CorrelationId=' ++ (vars.correlationId default 'N/A')]"
+                    doc:name="Log Not Found"/>
+        </on-error-continue>
+
+        <on-error-continue type="HTTP:CONNECTIVITY"
+                           logException="true"
+                           doc:name="503 — Connectivity Failure">
+            <set-variable variableName="httpStatus"   value="#[vars.httpStatus default '503']"/>
+            <set-variable variableName="errorCode"    value="#[vars.errorCode default 'CONNECTIVITY_ERROR']"/>
+            <set-variable variableName="errorMessage" value="#[vars.errorMessage default 'Cannot reach REST Countries API (restcountries.com).']"/>
+            <ee:transform doc:name="Build 503 Connectivity Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	error: {
+		code: vars.errorCode,
+		message: vars.errorMessage,
+		timestamp: now() as String,
+		correlationId: vars.correlationId default null
+	}
+}]]></ee:set-payload>
+                </ee:message>
+            </ee:transform>
+            <logger level="ERROR"
+                    message="#['[CTY-SYS-API][ERROR] 503 CONNECTIVITY | ' ++ error.description ++ ' | CorrelationId=' ++ (vars.correlationId default 'N/A')]"
+                    doc:name="Log Connectivity"/>
+        </on-error-continue>
+
+        <on-error-continue type="HTTP:SERVICE_UNAVAILABLE, HTTP:TIMEOUT"
+                           logException="true"
+                           doc:name="503 — REST Countries API Unavailable/Timeout">
+            <set-variable variableName="httpStatus"   value="#[vars.httpStatus default '503']"/>
+            <set-variable variableName="errorCode"    value="#[vars.errorCode default 'SERVICE_UNAVAILABLE']"/>
+            <set-variable variableName="errorMessage" value="#[vars.errorMessage default 'REST Countries API is temporarily unavailable.']"/>
+            <ee:transform doc:name="Build 503 Unavailable Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	error: {
+		code: vars.errorCode,
+		message: vars.errorMessage,
+		timestamp: now() as String,
+		correlationId: vars.correlationId default null
+	}
+}]]></ee:set-payload>
+                </ee:message>
+            </ee:transform>
+            <logger level="ERROR"
+                    message="#['[CTY-SYS-API][ERROR] 503 ' ++ (vars.errorCode default 'UNAVAILABLE') ++ ' | ErrorType=' ++ error.errorType.identifier ++ ' | CorrelationId=' ++ (vars.correlationId default 'N/A')]"
+                    doc:name="Log Unavailable/Timeout"/>
+        </on-error-continue>
+
+        <on-error-continue type="MULE:EXPRESSION"
+                           logException="true"
+                           doc:name="500 — Response Parsing Error">
+            <set-variable variableName="httpStatus"   value="#[vars.httpStatus default '500']"/>
+            <set-variable variableName="errorCode"    value="#[vars.errorCode default 'RESPONSE_PARSE_ERROR']"/>
+            <set-variable variableName="errorMessage" value="#[vars.errorMessage default 'Failed to parse REST Countries API response.']"/>
+            <ee:transform doc:name="Build 500 Parse Error Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	error: {
+		code: vars.errorCode,
+		message: vars.errorMessage,
+		timestamp: now() as String,
+		correlationId: vars.correlationId default null
+	}
+}]]></ee:set-payload>
+                </ee:message>
+            </ee:transform>
+            <logger level="ERROR"
+                    message="#['[CTY-SYS-API][ERROR] 500 PARSE_ERROR | ' ++ error.description ++ ' | CorrelationId=' ++ (vars.correlationId default 'N/A')]"
+                    doc:name="Log Parse Error"/>
+        </on-error-continue>
+
+        <on-error-continue type="APIKIT:BAD_REQUEST"
+                           logException="false"
+                           doc:name="400 — RAML Bad Request">
+            <set-variable variableName="httpStatus"   value="400"/>
+            <set-variable variableName="errorCode"    value="BAD_REQUEST"/>
+            <set-variable variableName="errorMessage" value="#[error.description]"/>
+            <ee:transform doc:name="Build 400 Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	error: {
+		code: vars.errorCode,
+		message: vars.errorMessage,
+		timestamp: now() as String,
+		correlationId: vars.correlationId default null
+	}
+}]]></ee:set-payload>
+                </ee:message>
+            </ee:transform>
+            <logger level="WARN"
+                    message="#['[CTY-SYS-API][ERROR] 400 BAD_REQUEST | ' ++ error.description ++ ' | CorrelationId=' ++ (vars.correlationId default 'N/A')]"
+                    doc:name="Log Bad Request"/>
+        </on-error-continue>
+
+        <on-error-continue type="ANY"
+                           logException="true"
+                           doc:name="500/502 — Unexpected Error">
+            <set-variable variableName="httpStatus"   value="#[vars.httpStatus default '500']"/>
+            <set-variable variableName="errorCode"    value="#[vars.errorCode default 'INTERNAL_SERVER_ERROR']"/>
+            <set-variable variableName="errorMessage" value="#[vars.errorMessage default 'Unexpected error in Country System API.']"/>
+            <ee:transform doc:name="Build 500 Unexpected Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	error: {
+		code: vars.errorCode,
+		message: vars.errorMessage,
+		timestamp: now() as String,
+		correlationId: vars.correlationId default null
+	}
+}]]></ee:set-payload>
+                </ee:message>
+            </ee:transform>
+            <logger level="ERROR"
+                    message="#['[CTY-SYS-API][ERROR] ' ++ (vars.httpStatus default '500') ++ ' | ErrorType=' ++ error.errorType.identifier ++ ' | ' ++ error.description ++ ' | CorrelationId=' ++ (vars.correlationId default 'N/A')]"
+                    doc:name="Log Unexpected Error"/>
+        </on-error-continue>
+
+    </error-handler>
+
+</mule>

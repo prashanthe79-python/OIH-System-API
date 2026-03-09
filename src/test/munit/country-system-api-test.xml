@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+      xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xsi:schemaLocation="
+          http://www.mulesoft.org/schema/mule/core
+              https://www.mulesoft.org/schema/mule/core/current/mule.xsd
+          http://www.mulesoft.org/schema/mule/munit
+              https://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+          http://www.mulesoft.org/schema/mule/munit-tools
+              https://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+          http://www.mulesoft.org/schema/mule/http
+              https://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+
+    <munit:config name="country-system-api-test" doc:name="Country System API Test Suite"/>
+
+    <!-- TEST 1: Happy path — known country code GB → enriched 200 response -->
+    <munit:test name="test-get-country-gb-happy-path"
+                description="GET /GB → mock REST Countries API → 200 with GBP and Europe">
+        <munit:behavior>
+            <munit-tools:mock-when processor="http:request" doc:name="Mock REST Countries — GB">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="config-ref"
+                                               whereValue="restcountries-requester-config"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload
+                        value="#[readUrl('classpath://api/examples/country-fixture-gb.json','application/json')]"
+                        mediaType="application/json"/>
+                    <munit-tools:attributes value="#[{statusCode: '200'}]"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+        <munit:execution>
+            <set-variable variableName="correlationId" value="CTY-TEST-001"/>
+            <set-variable variableName="countryCode"   value="GB"/>
+            <munit-tools:send-event doc:name="GET GB">
+                <munit-tools:payload value="#[null]"/>
+                <munit-tools:attributes value="#[{uriParams: {countryCode: 'GB'}, headers: {}}]"/>
+            </munit-tools:send-event>
+            <flow-ref name="get:\(countryCode):country-system-api-config"/>
+        </munit:execution>
+        <munit:validation>
+            <munit-tools:assert-that expression="#[vars.httpStatus]"      is="#[MunitTools::equalTo('200')]"            doc:name="HTTP 200"/>
+            <munit-tools:assert-that expression="#[payload.currencyCode]" is="#[MunitTools::equalTo('GBP')]"            doc:name="Currency GBP"/>
+            <munit-tools:assert-that expression="#[payload.countryName]"  is="#[MunitTools::equalTo('United Kingdom')]" doc:name="Country Name"/>
+            <munit-tools:assert-that expression="#[payload.region]"       is="#[MunitTools::equalTo('Europe')]"         doc:name="Region Europe"/>
+        </munit:validation>
+    </munit:test>
+
+    <!-- TEST 2: Unknown country code → REST Countries returns 404 → 404 response -->
+    <munit:test name="test-get-country-not-found"
+                description="GET /XX → REST Countries 404 → Country System API returns 404">
+        <munit:behavior>
+            <munit-tools:mock-when processor="http:request" doc:name="Mock REST Countries 404">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="config-ref"
+                                               whereValue="restcountries-requester-config"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:error typeId="HTTP:NOT_FOUND"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+        <munit:execution>
+            <set-variable variableName="correlationId" value="CTY-TEST-002"/>
+            <set-variable variableName="countryCode"   value="XX"/>
+            <munit-tools:send-event doc:name="GET XX (unknown)">
+                <munit-tools:payload value="#[null]"/>
+                <munit-tools:attributes value="#[{uriParams: {countryCode: 'XX'}, headers: {}}]"/>
+            </munit-tools:send-event>
+            <flow-ref name="get:\(countryCode):country-system-api-config"/>
+        </munit:execution>
+        <munit:validation>
+            <munit-tools:assert-that expression="#[vars.httpStatus]" is="#[MunitTools::equalTo('404')]"              doc:name="HTTP 404"/>
+            <munit-tools:assert-that expression="#[payload.error]"   is="#[MunitTools::equalTo('COUNTRY_NOT_FOUND')]" doc:name="Error code"/>
+        </munit:validation>
+    </munit:test>
+
+    <!-- TEST 3: REST Countries connectivity failure → 503 -->
+    <munit:test name="test-restcountries-connectivity-failure"
+                description="REST Countries unreachable → Country System API returns 503">
+        <munit:behavior>
+            <munit-tools:mock-when processor="http:request" doc:name="Mock Connectivity Error">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="config-ref"
+                                               whereValue="restcountries-requester-config"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:error typeId="HTTP:CONNECTIVITY"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+        <munit:execution>
+            <set-variable variableName="correlationId" value="CTY-TEST-003"/>
+            <set-variable variableName="countryCode"   value="US"/>
+            <munit-tools:send-event doc:name="GET US (connectivity down)">
+                <munit-tools:payload value="#[null]"/>
+                <munit-tools:attributes value="#[{uriParams: {countryCode: 'US'}, headers: {}}]"/>
+            </munit-tools:send-event>
+            <flow-ref name="get:\(countryCode):country-system-api-config"/>
+        </munit:execution>
+        <munit:validation>
+            <munit-tools:assert-that expression="#[vars.httpStatus]" is="#[MunitTools::equalTo('503')]"           doc:name="HTTP 503"/>
+            <munit-tools:assert-that expression="#[payload.error]"   is="#[MunitTools::equalTo('CONNECTIVITY_ERROR')]" doc:name="Error code"/>
+        </munit:validation>
+    </munit:test>
+
+</mule>

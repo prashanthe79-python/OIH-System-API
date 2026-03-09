@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd">
+	<sub-flow name="global-commonSub_Flow" doc:id="502718e8-db40-44bd-818a-2cad39bd06f3" >
+		<set-variable value="${sf.keyStore}" doc:name="KeyStore" doc:id="d328a421-2a92-4433-b397-18a719f87718" variableName="keyStore" />
+		<set-variable value="#[attributes.headers['X-Correlation-Id'] default uuid()]" doc:name="Set Correlation ID" doc:id="316f040c-eeed-4a11-bca2-a2fb7276fd5e" variableName="correlationId" />
+	</sub-flow>
+</mule>

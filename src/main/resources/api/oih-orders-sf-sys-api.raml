@@ -1,0 +1,37 @@
+#%RAML 1.0
+title: OIH Salesforce System API
+version: v1
+baseUri: /system/v1
+mediaType: application/json
+
+description: |
+  Unified System API providing:
+  - Salesforce CRM integration with SOQL-based Lead idempotency checking, Lead creation, and Opportunity creation
+
+
+traits:
+  correlatable: !include traits/correlatable.raml
+
+resourceTypes:
+  sfOrderCollection: !include resourceTypes/sfOrderCollection.raml
+  sfOrderItem:       !include resourceTypes/sfOrderItem.raml
+
+types:
+  SfOrderItem:        !include dataTypes/SfOrderItem.raml
+  SfOrderRequest:     !include dataTypes/SfOrderRequest.raml
+  SfOrderResponse:    !include dataTypes/SfOrderResponse.raml
+  SfLeadRecord:       !include dataTypes/SfLeadRecord.raml
+  SfErrorResponse:    !include dataTypes/SfErrorResponse.raml
+
+/salesforce:
+  /orders:
+    type:
+      sfOrderCollection: {}
+
+    /{leadId}:
+      type: sfOrderItem
+      uriParameters:
+        leadId:
+          type: string
+          description: Salesforce Lead record ID
+          example: "00Q5g00000AbCdEAA0"

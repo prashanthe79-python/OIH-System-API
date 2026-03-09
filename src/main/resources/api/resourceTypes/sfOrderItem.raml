@@ -1,0 +1,71 @@
+#%RAML 1.0 ResourceType
+description: Single Salesforce Lead record — GET, PUT, DELETE by ID.
+
+get:
+  is: [correlatable]
+  description: Retrieve a Lead record by Salesforce ID.
+  responses:
+    200:
+      body:
+        application/json:
+          type: !include ../dataTypes/SfLeadRecord.raml
+          example: !include ../examples/sf-lead-record.json
+    404:
+      body:
+        application/json:
+          type: !include ../dataTypes/SfErrorResponse.raml
+    502:
+      body:
+        application/json:
+          type: !include ../dataTypes/SfErrorResponse.raml
+
+put:
+  is: [correlatable]
+  description: Update a Lead record by Salesforce ID.
+  body:
+    application/json:
+      type: !include ../dataTypes/SfOrderRequest.raml
+      example: !include ../examples/sf-order-request.json
+  responses:
+    200:
+      description: Lead record updated successfully.
+      body:
+        application/json:
+          type: !include ../dataTypes/SfOrderResponse.raml
+          example: !include ../examples/sf-order-response.json
+    400:
+      description: Validation failed — missing or invalid fields.
+      body:
+        application/json:
+          type: !include ../dataTypes/SfErrorResponse.raml
+    404:
+      description: Lead record not found.
+      body:
+        application/json:
+          type: !include ../dataTypes/SfErrorResponse.raml
+    502:
+      description: Salesforce service error.
+      body:
+        application/json:
+          type: !include ../dataTypes/SfErrorResponse.raml
+
+delete:
+  is: [correlatable]
+  description: Delete a Lead record by Salesforce ID.
+  responses:
+    200:
+      description: Lead record deleted successfully.
+      body:
+        application/json:
+          type: !include ../dataTypes/SfOrderResponse.raml
+          example: !include ../examples/sf-order-response.json
+    404:
+      description: Lead record not found.
+      body:
+        application/json:
+          type: !include ../dataTypes/SfErrorResponse.raml
+    502:
+      description: Salesforce service error.
+      body:
+        application/json:
+          type: !include ../dataTypes/SfErrorResponse.raml

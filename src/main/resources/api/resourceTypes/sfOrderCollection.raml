@@ -1,0 +1,38 @@
+#%RAML 1.0 ResourceType
+description: Salesforce order collection — POST creates Lead + Opportunity.
+
+post:
+  is: [correlatable]
+  description: Create (or reuse) a Salesforce Lead and create a linked Opportunity.
+
+  body:
+    application/json:
+      type: !include ../dataTypes/SfOrderRequest.raml
+      example: !include ../examples/sf-order-request.json
+
+  responses:
+
+    200:
+      description: Lead and Opportunity records created or Lead reused.
+      body:
+        application/json:
+          type: !include ../dataTypes/SfOrderResponse.raml
+          example: !include ../examples/sf-order-response.json
+
+    400:
+      description: Bad request.
+      body:
+        application/json:
+          type: !include ../dataTypes/SfErrorResponse.raml
+
+    502:
+      description: Salesforce API error.
+      body:
+        application/json:
+          type: !include ../dataTypes/SfErrorResponse.raml
+
+    503:
+      description: Salesforce unavailable after retries.
+      body:
+        application/json:
+          type: !include ../dataTypes/SfErrorResponse.raml

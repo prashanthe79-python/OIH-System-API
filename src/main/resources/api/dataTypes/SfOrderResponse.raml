@@ -1,0 +1,13 @@
+#%RAML 1.0 DataType
+description: Salesforce record IDs returned after Lead and Opportunity creation.
+type: object
+properties:
+  leadId:
+    type: string
+    description: Salesforce Lead record ID (new or existing)
+  opportunityId:
+    type: string
+    description: Salesforce Opportunity record ID (always new)
+  isExistingLead:
+    type: boolean
+    description: True if the Lead was found by the SOQL idempotency check; false if newly created
